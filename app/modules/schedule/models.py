@@ -1,9 +1,8 @@
 """Schedule ORM models.
 
 A :class:`Schedule` is a single lesson (lecture, practice, lab, exam) bound to
-one or more study groups. Occurrences can repeat weekly; each occurrence
-stores its own date/time so one-off changes are possible without touching the
-template.
+one or more study groups. Each lesson can be published (made visible to
+students) or kept as a draft.
 """
 
 from __future__ import annotations
@@ -13,9 +12,11 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     Column,
     DateTime,
     ForeignKey,
+    Integer,
     String,
     Table,
     Text,
@@ -64,7 +65,15 @@ class Schedule(Base, IntPrimaryKeyMixin, TimestampMixin):
     starts_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
     ends_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     is_cancelled: Mapped[bool] = mapped_column(
-        default=False, nullable=False, index=True
+        Boolean, default=False, nullable=False, index=True
+    )
+    #: When True, the lesson is visible to students in their schedule view.
+    is_published: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, index=True
+    )
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    published_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     created_by: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
@@ -77,6 +86,9 @@ class Schedule(Base, IntPrimaryKeyMixin, TimestampMixin):
     creator: Mapped[User | None] = relationship(  # noqa: F821
         foreign_keys="[Schedule.created_by]"
     )
+    publisher: Mapped[User | None] = relationship(  # noqa: F821
+        foreign_keys="[Schedule.published_by]"
+    )
 
     @property
     def type_label(self) -> str:
@@ -84,5 +96,10 @@ class Schedule(Base, IntPrimaryKeyMixin, TimestampMixin):
 
         return SCHEDULE_TYPE_LABELS.get(self.schedule_type, self.schedule_type)
 
+    @property
+    def is_visible_to_students(self) -> bool:
+        """A lesson is visible when published and not cancelled."""
+        return self.is_published and not self.is_cancelled
+
     def __repr__(self) -> str:  # pragma: no cover
-        return f"<Schedule {self.id} {self.title} {self.starts_at}>"
+        return f"<Schedule {self.id} {self.title} {self.starts_at} published={self.is_published}>"

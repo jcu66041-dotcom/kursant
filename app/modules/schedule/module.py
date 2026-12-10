@@ -9,7 +9,7 @@ from app.core.permissions.registry import Permission
 class ScheduleModule(BaseModule):
     name = "schedule"
     title = "Расписание"
-    version = "1.0.0"
+    version = "1.1.0"
     description = "Расписание занятий: лекции, практики, лабораторные, экзамены"
     dependencies = ()
 
@@ -22,13 +22,38 @@ class ScheduleModule(BaseModule):
                 module="schedule",
                 permission=None,
                 order=20,
-            )
+            ),
+            MenuItem(
+                key="schedule_today",
+                title="📅 Сегодня",
+                callback="schedule:today",
+                module="schedule",
+                permission=None,
+                order=21,
+            ),
+            MenuItem(
+                key="schedule_tomorrow",
+                title="📆 Завтра",
+                callback="schedule:tomorrow",
+                module="schedule",
+                permission=None,
+                order=22,
+            ),
+            MenuItem(
+                key="schedule_week",
+                title="🗓 На неделю",
+                callback="schedule:week",
+                module="schedule",
+                permission=None,
+                order=23,
+            ),
         ]
 
     def register_commands(self) -> list[CommandSpec]:
         return [
             CommandSpec(command="schedule", description="Расписание"),
             CommandSpec(command="newschedule", description="Создать занятие (админ)", permission="schedule.manage"),
+            CommandSpec(command="publishschedule", description="Опубликовать занятие (админ)", permission="schedule.manage"),
         ]
 
     def register_permissions(self) -> list[Permission]:

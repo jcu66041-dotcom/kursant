@@ -23,6 +23,11 @@ from app.modules.duties.models import (
     duty_groups,
 )
 from app.modules.schedule.models import Schedule, schedule_groups
+from app.modules.schedule_changes.models import (
+    ScheduleChange,
+    ScheduleChangeHistory,
+    schedule_change_groups,
+)
 from app.users.models import (
     Invitation,
     Permission,
@@ -50,6 +55,9 @@ __all__ = [
     "duty_groups",
     "Schedule",
     "schedule_groups",
+    "ScheduleChange",
+    "ScheduleChangeHistory",
+    "schedule_change_groups",
     "Invitation",
     "Permission",
     "Role",

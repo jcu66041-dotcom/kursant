@@ -216,11 +216,129 @@ def test_module_permissions_and_menu():
     assert "schedule.manage" in perms
 
     items = mod.register_menu_items()
-    assert len(items) == 1
-    assert items[0].key == "schedule"
-    assert items[0].callback == "schedule:menu"
+    assert len(items) == 4
+    keys = {i.key for i in items}
+    assert "schedule" in keys
+    assert "schedule_today" in keys
+    assert "schedule_tomorrow" in keys
+    assert "schedule_week" in keys
 
     commands = mod.register_commands()
     cmd_codes = {c.command for c in commands}
     assert "schedule" in cmd_codes
     assert "newschedule" in cmd_codes
+    assert "publishschedule" in cmd_codes
+
+
+# ---------------------------------------------------------------------------
+# Publish / batch / copy / free slots tests
+# ---------------------------------------------------------------------------
+
+
+async def test_service_publish_schedule(
+    session: AsyncSession, group: Group, user: User
+):
+    now = utcnow()
+    starts = now + timedelta(days=2)
+    ends = starts + timedelta(hours=2)
+
+    schedule = await schedule_service.create_schedule(
+        session,
+        title="Черновик занятия",
+        subject="Черновик",
+        schedule_type=ScheduleType.LECTURE.value,
+        location="Ауд. 1",
+        teacher="Преподаватель",
+        starts_at=starts,
+        ends_at=ends,
+        group_ids=[group.id],
+        created_by=user.id,
+        is_published=False,
+    )
+    assert schedule.is_published is False
+
+    published = await schedule_service.publish_schedule(
+        session, schedule, actor_id=user.id
+    )
+    assert published.is_published is True
+    assert published.published_at is not None
+    assert published.published_by == user.id
+
+
+async def test_service_publish_already_published(
+    session: AsyncSession, group: Group, user: User, schedule_item: Schedule
+):
+    # schedule_item fixture doesn't set is_published, so publish it first
+    published = await schedule_service.publish_schedule(
+        session, schedule_item, actor_id=user.id
+    )
+    assert published.is_published is True
+    with pytest.raises(ValidationError):
+        await schedule_service.publish_schedule(session, published, actor_id=user.id)
+
+
+async def test_service_create_schedule_batch(
+    session: AsyncSession, group: Group, user: User
+):
+    now = utcnow()
+    starts = now + timedelta(days=2)
+    ends = starts + timedelta(hours=2)
+
+    created = await schedule_service.create_schedule_batch(
+        session,
+        title="Ежедневная лекция",
+        subject="Лекция",
+        schedule_type=ScheduleType.LECTURE.value,
+        location="Ауд. 101",
+        teacher="Иванов П.С.",
+        starts_at=starts,
+        ends_at=ends,
+        group_ids=[group.id],
+        created_by=user.id,
+        repeat_days=3,
+    )
+    assert len(created) == 3
+    for s in created:
+        assert s.id is not None
+        assert s.title == "Ежедневная лекция"
+
+
+async def test_service_copy_schedule(
+    session: AsyncSession, group: Group, user: User, schedule_item: Schedule
+):
+    now = utcnow()
+    new_starts = now + timedelta(days=10)
+    new_ends = new_starts + timedelta(hours=2)
+
+    copied = await schedule_service.copy_schedule(
+        session,
+        schedule_item,
+        new_starts_at=new_starts,
+        new_ends_at=new_ends,
+        group_ids=[group.id],
+        created_by=user.id,
+    )
+    assert copied.id is not None
+    assert copied.id != schedule_item.id
+    assert copied.title == schedule_item.title
+    assert copied.starts_at == new_starts
+
+
+async def test_service_get_free_slots(
+    session: AsyncSession, group: Group, user: User, schedule_item: Schedule
+):
+    from app.groups.models import GroupMember
+
+    session.add(GroupMember(group_id=group.id, user_id=user.id, is_leader=False))
+    await session.flush()
+
+    today = utcnow().date()
+    slots = await schedule_service.get_free_slots(
+        session, group.id, today, slot_minutes=60
+    )
+    # Should return some free slots (not all day is busy)
+    assert isinstance(slots, list)
+    # Each slot has start and end
+    for slot in slots:
+        assert "start" in slot
+        assert "end" in slot

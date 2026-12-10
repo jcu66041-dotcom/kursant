@@ -10,8 +10,9 @@ from app.shared.keyboards import grid
 def user_menu_keyboard() -> InlineKeyboardMarkup:
     """Main user menu for the schedule module."""
     buttons = [
-        ("📅 На сегодня", "schedule:today"),
-        ("📆 На неделю", "schedule:week"),
+        ("📅 Сегодня", "schedule:today"),
+        ("📆 Завтра", "schedule:tomorrow"),
+        ("🗓 На неделю", "schedule:week"),
         ("📋 Все занятия", "schedule:all"),
         ("◀️ Назад", "schedule:menu"),
     ]
@@ -24,7 +25,13 @@ def admin_menu_keyboard() -> InlineKeyboardMarkup:
         ("➕ Создать занятие", "schedule:admin:create"),
         ("📋 Все занятия", "schedule:admin:all"),
         ("📅 На сегодня", "schedule:admin:today"),
-        ("⛔ Отменить занятие", "schedule:admin:cancel"),
+        ("📋 На неделю", "schedule:admin:week"),
+        ("🔔 Опубликовать", "schedule:admin:publish"),
+        ("✏️ Редактировать", "schedule:admin:edit"),
+        ("⛔ Отменить", "schedule:admin:cancel"),
+        ("🗑 Удалить", "schedule:admin:delete"),
+        ("📋 Копировать", "schedule:admin:copy"),
+        ("🆓 Свободные слоты", "schedule:admin:free_slots"),
         ("◀️ Назад", "schedule:admin:menu"),
     ]
     return grid(buttons, columns=2)
