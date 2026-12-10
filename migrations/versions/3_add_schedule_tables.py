@@ -1,7 +1,7 @@
 """Add schedule tables
 
 Revision ID: 3_add_schedule_tables
-Revises: 2_add_duty_tables
+Revises: 12256b7b6239
 Create Date: 2026-12-10 01:00:00.000000
 
 """
@@ -12,7 +12,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "3_add_schedule_tables"
-down_revision = "2_add_duty_tables"
+down_revision = "12256b7b6239"
 branch_labels = None
 depends_on = None
 
