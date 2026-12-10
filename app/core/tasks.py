@@ -75,6 +75,13 @@ async def _send_duty_reminders() -> int:
         return await duty_service.send_due_reminders(session)
 
 
+async def _archive_lost_found_items() -> int:
+    from app.modules.lost_found.services import lost_found_service  # local import: module
+
+    async with session_factory() as session:
+        return await lost_found_service.archive_expired(session)
+
+
 @celery_app.task(name="app.core.tasks.dispatch_outbox")
 def dispatch_outbox() -> int:
     return asyncio.run(_dispatch_outbox())
@@ -93,3 +100,8 @@ def expand_notification_batches() -> int:
 @celery_app.task(name="app.core.tasks.send_duty_reminders")
 def send_duty_reminders() -> int:
     return asyncio.run(_send_duty_reminders())
+
+
+@celery_app.task(name="app.core.tasks.archive_lost_found_items")
+def archive_lost_found_items() -> int:
+    return asyncio.run(_archive_lost_found_items())

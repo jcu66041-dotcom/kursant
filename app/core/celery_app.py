@@ -46,4 +46,8 @@ celery_app.conf.beat_schedule = {
         "task": "app.core.tasks.send_duty_reminders",
         "schedule": 60.0,
     },
+    "archive-lost-found-items": {
+        "task": "app.core.tasks.archive_lost_found_items",
+        "schedule": 3600.0,
+    },
 }

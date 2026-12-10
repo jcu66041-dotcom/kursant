@@ -15,6 +15,7 @@ from app.core.notifications.models import (
     NotificationDelivery,
 )
 from app.groups.models import Group, GroupMember
+from app.modules.canteen.models import DailyMenu, MenuItem, daily_menu_groups
 from app.modules.duties.models import (
     Duty,
     DutyAcknowledgement,
@@ -22,6 +23,8 @@ from app.modules.duties.models import (
     DutyReminder,
     duty_groups,
 )
+from app.modules.events.models import Event, EventParticipant, event_groups
+from app.modules.lost_found.models import LostFoundItem, LostFoundResponse
 from app.modules.schedule.models import Schedule, schedule_groups
 from app.modules.schedule_changes.models import (
     ScheduleChange,
@@ -48,11 +51,19 @@ __all__ = [
     "NotificationDelivery",
     "Group",
     "GroupMember",
+    "DailyMenu",
+    "MenuItem",
+    "daily_menu_groups",
     "Duty",
     "DutyAcknowledgement",
     "DutyAssignment",
     "DutyReminder",
     "duty_groups",
+    "Event",
+    "EventParticipant",
+    "event_groups",
+    "LostFoundItem",
+    "LostFoundResponse",
     "Schedule",
     "schedule_groups",
     "ScheduleChange",
