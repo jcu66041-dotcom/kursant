@@ -41,7 +41,6 @@ def change_type_keyboard() -> InlineKeyboardMarkup:
 
 def groups_keyboard(selected: list[int] | None = None) -> InlineKeyboardMarkup:
     """Keyboard to select groups (filled dynamically in handlers)."""
-    from app.groups.repositories import GroupRepository
 
     # This is a placeholder; the real keyboard is built in handlers with a session.
     return grid([("Загрузка групп...", "schedule_changes:fsm:groups_loading")], columns=1)

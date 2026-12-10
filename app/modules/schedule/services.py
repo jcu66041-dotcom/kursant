@@ -289,7 +289,7 @@ class ScheduleService:
     ) -> Schedule:
         """Publish a draft lesson so students can see it."""
         if schedule.is_cancelled:
-            raise ValidationError("Нельзя publicar отменённое занятие.")
+            raise ValidationError("Нельзя опубликовать отменённое занятие.")
         if schedule.is_published:
             raise ValidationError("Занятие уже опубликовано.")
         schedule.is_published = True

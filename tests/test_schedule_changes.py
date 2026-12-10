@@ -7,13 +7,13 @@ from datetime import timedelta
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import ValidationError
 from app.core.modules.registry import module_registry
 from app.db.mixins import utcnow
 from app.groups.models import Group
 from app.modules.schedule.enums import ScheduleType
 from app.modules.schedule.models import Schedule, schedule_groups
-from app.modules.schedule.repositories import ScheduleRepository
-from app.modules.schedule_changes.models import ChangeType, ChangeStatus, ScheduleChange
+from app.modules.schedule_changes.models import ChangeType
 from app.modules.schedule_changes.repositories import ScheduleChangeRepository
 from app.modules.schedule_changes.services import schedule_change_service
 from app.users.models import User
@@ -184,7 +184,7 @@ async def test_service_publish_already_published(
         ends_at=now + timedelta(days=1, hours=2),
         status="published",
     )
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         await schedule_change_service.publish_change(session, change, actor_id=user.id)
 
 
@@ -236,7 +236,7 @@ async def test_repo_list_history(
     session: AsyncSession, group: Group, user: User, lesson: Schedule
 ):
     now = utcnow()
-    change = await schedule_change_service.create_change(
+    await schedule_change_service.create_change(
         session,
         change_type=ChangeType.CHANGE_TEACHER,
         title="Тестовое изменение",

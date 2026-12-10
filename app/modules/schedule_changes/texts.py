@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC
 
 from app.core.config import settings
-from app.modules.schedule_changes.models import CHANGE_TYPE_LABELS, ScheduleChange
+from app.modules.schedule_changes.models import ScheduleChange
 
 
 def format_dt(dt) -> str:

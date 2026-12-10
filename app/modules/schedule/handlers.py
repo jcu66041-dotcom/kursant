@@ -23,7 +23,6 @@ from app.groups.repositories import GroupRepository
 from app.modules.schedule.enums import ScheduleType
 from app.modules.schedule.keyboards import (
     admin_menu_keyboard,
-    back_to_admin_keyboard,
     user_menu_keyboard,
 )
 from app.modules.schedule.models import Schedule
@@ -725,7 +724,6 @@ async def step_teacher(message: Message, state: FSMContext) -> None:
     if message.text and message.text.strip() != "-":
         await state.update_data(teacher=message.text.strip())
     await state.set_state(CreateScheduleForm.groups)
-    data = await state.get_data()
     # We need a session for the groups keyboard; it's passed via callback handlers only.
     # For message handlers we show a text prompt instead.
     await message.answer(

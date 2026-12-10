@@ -7,7 +7,7 @@ transaction so changes and notifications commit atomically.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import delete, select
@@ -18,7 +18,6 @@ from app.core.container import notification_service as _notification_service
 from app.core.events.base import DomainEvent
 from app.core.exceptions import ValidationError
 from app.core.logging import get_logger
-from app.modules.schedule.models import Schedule, schedule_groups
 from app.modules.schedule.repositories import ScheduleRepository
 from app.modules.schedule_changes.models import (
     ChangeStatus,
@@ -28,7 +27,6 @@ from app.modules.schedule_changes.models import (
     schedule_change_groups,
 )
 from app.modules.schedule_changes.repositories import ScheduleChangeRepository
-from app.users.models import User
 
 logger = get_logger(__name__)
 
@@ -137,7 +135,7 @@ class ScheduleChangeService:
         if change.is_published:
             raise ValidationError("Изменение уже опубликовано.")
         if change.status == ChangeStatus.CANCELLED.value:
-            raise ValidationError("Нельзя公開 отменённое изменение.")
+            raise ValidationError("Нельзя опубликовать отменённое изменение.")
 
         change.status = ChangeStatus.PUBLISHED.value
         change.published_at = datetime.utcnow().replace(tzinfo=None)

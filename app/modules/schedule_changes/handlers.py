@@ -6,7 +6,7 @@ handlers parse input, manage FSM state and format replies.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import datetime
 from typing import Any
 
 from aiogram import F, Router
@@ -19,34 +19,26 @@ from sqlalchemy import select
 from app.core.authorization import has_permission
 from app.core.config import settings
 from app.core.exceptions import PermissionDeniedError, ValidationError
-from app.groups.models import Group, GroupMember
+from app.groups.models import GroupMember
 from app.groups.repositories import GroupRepository
-from app.modules.schedule.models import Schedule
-from app.modules.schedule.repositories import ScheduleRepository
 from app.modules.schedule_changes.keyboards import (
     admin_menu_keyboard,
-    back_to_admin_keyboard,
     change_list_keyboard,
     change_type_keyboard,
     confirm_keyboard,
-    groups_keyboard,
     user_menu_keyboard,
 )
-from app.modules.schedule_changes.models import ChangeType, ScheduleChange
+from app.modules.schedule_changes.models import ChangeType
 from app.modules.schedule_changes.repositories import ScheduleChangeRepository
 from app.modules.schedule_changes.services import (
-    ChangeStatus,
     schedule_change_service,
 )
 from app.modules.schedule_changes.texts import (
     change_detail,
-    change_notification_text,
     change_summary,
     format_dt,
-    history_entry_text,
 )
 from app.shared.keyboards import grid
-from app.users.models import User
 
 router = Router(name="schedule_changes")
 
@@ -214,7 +206,6 @@ async def step_change_type(query: CallbackQuery, state: FSMContext) -> None:
 async def step_title(message: Message, state: FSMContext) -> None:
     if message.text:
         await state.update_data(title=message.text.strip())
-    data = await state.get_data()
     await state.set_state(CreateChangeForm.description)
     await message.answer("Шаг 3/11. Введите описание изменения.")
 
@@ -333,7 +324,6 @@ async def step_groups_done(query: CallbackQuery, state: FSMContext) -> None:
 async def step_comment(message: Message, state: FSMContext) -> None:
     if message.text and message.text.strip() != "-":
         await state.update_data(comment=message.text.strip())
-    data = await state.get_data()
     await state.set_state(CreateChangeForm.is_urgent)
     await message.answer("Пометить изменение как срочное? (да/нет)")
 
