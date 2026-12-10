@@ -31,6 +31,7 @@ from app.modules.schedule_changes.models import (
     ScheduleChangeHistory,
     schedule_change_groups,
 )
+from app.modules.study_materials.models import StudyMaterial
 from app.users.models import (
     Invitation,
     Permission,
@@ -69,6 +70,7 @@ __all__ = [
     "ScheduleChange",
     "ScheduleChangeHistory",
     "schedule_change_groups",
+    "StudyMaterial",
     "Invitation",
     "Permission",
     "Role",

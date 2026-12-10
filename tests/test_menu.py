@@ -20,9 +20,10 @@ async def test_main_menu_contains_modules_and_core_items(seeded):
     assert "🍽 Столовая" in texts
     assert "🔎 Бюро находок" in texts
     assert "🎯 Мероприятия" in texts
+    assert "📚 Учебные материалы" in texts
     assert "👤 Мой профиль" in texts
     assert "⚙️ Настройки" in texts
-    assert len(buttons) == 11  # schedule: 4 items + 5 other modules + 2 core
+    assert len(buttons) == 12  # schedule: 4 items + 6 other modules + 2 core
 
 
 async def test_main_menu_hides_disabled_modules(seeded):

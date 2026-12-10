@@ -1,187 +1,247 @@
-# KURSANT BOT (DutyNotify)
+# DutyNotify (KURSANT BOT)
 
 Модульная Telegram-платформа для курсантов и сотрудников ГМУ им. адм. Ф. Ф. Ушакова
 (Новороссийск): наряды, расписание, столовая, бюро находок, мероприятия — и новые
 сервисы в будущем.
 
-Этот репозиторий содержит **ядро** проекта (этап 1), **полноценный модуль нарядов
-и единую систему уведомлений** (этап 2), а также **модули расписания и его
-изменений** (этап 3).
-
-Модуль `duties` реализован целиком (FSM-создание, редактирование, отмена,
-напоминания, подтверждение ознакомления).
-
-Модуль `schedule` реализован целиком: создание занятий (по одной,批量 на
-неделю/период), публикация, копирование между датами, удаление, свободные слоты,
-предварительный просмотр, расширенное пользовательское меню (Сегодня, Завтра,
-На неделю).
-
-Модуль `schedule_changes` реализован целиком: отмена, перенос, замена
-преподавателя/аудитории, внеплановые занятия, срочные изменения, история
-изменений, уведомления через общий NotificationService.
-
-`canteen`, `lost_found`, `events` — остальные модули, которые подключаются
-через общий интерфейс.
+Система построена как **модульный монолит**: ядро (`app/core`) предоставляет
+пользователей, группы, роли и права, систему модулей, шину событий и единую
+систему уведомлений, а функциональные модули (`app/modules/*`) подключаются через
+один интерфейс `BaseModule` без переписывания ядра.
 
 ---
 
-## Технологический стек
+## 1. Архитектура
 
-- Python 3.12+
-- aiogram 3 (Telegram)
-- PostgreSQL + SQLAlchemy 2 (async, asyncpg) + Alembic
-- Redis (кэш / брокер / result backend)
-- Celery + Celery Beat
-- Pydantic + pydantic-settings
-- Docker Compose
-- pytest (+ pytest-asyncio, aiosqlite для тестов)
+```
+app/
+├── core/          # ядро: config, database, permissions, authorization, modules,
+│                  #       events (EventBus + Outbox), notifications, audit,
+│                  #       bootstrap, celery_app/tasks, container
+├── bot/           # aiogram: dispatcher, middlewares (session/user/errors), меню
+├── users/         # пользователи, роли, приглашения, CSV-импорт
+├── groups/        # учебные группы и состав
+├── admin/         # админ-панель
+├── modules/       # функциональные модули
+│   ├── duties/  schedule/  schedule_changes/
+│   ├── canteen/  lost_found/  events/
+│   └── study_materials/       # демонстрационный модуль (пример расширения)
+├── shared/        # общие хелперы
+└── db/            # миксины, перечисления, агрегация моделей
+```
 
----
+### Ключевые механизмы
 
-## Архитектура
+- **Установка ≠ включение.** Код модуля обнаруживается при старте
+  (`ModuleRegistry.discover`), а его доступность хранится в таблице `modules` и
+  управляется админом. Отключение не удаляет данные.
+- **События** — `EventBus` + Transactional Outbox (`outbox_events`): событие
+  пишется в той же транзакции, что и изменение данных, доставляется воркером с
+  ретраями и дедупликацией `(event_id, consumer)`.
+- **Уведомления** — единый `NotificationService`: личные, групповые рассылки
+  (`notification_batches`), срочные/отложенные, rate-limit, ретраи, обработка
+  `TelegramRetryAfter`, журнал доставки, повторная отправка неудачных.
+- **Права** — серверная проверка через роли → права; `SUPERADMIN` обходит всё;
+  `ADMIN` получает все права, `MODERATOR` — права `.manage`/`.view`.
 
-Проект — **модульный монолит**: единое приложение, внутри которого ядро (`core`) и
-независимые функциональные модули (`app/modules/*`) разделены чётким интерфейсом.
+### Функциональные модули
 
-### Ядро `app/core`
-
-| Подсистема | Ответственность |
+| Модуль | Возможности |
 |---|---|
-| `config` | настройки из `.env` (pydantic-settings) |
-| `database` | async-движок, `Base`, session factory |
-| `logging` / `exceptions` | единое логирование и иерархия ошибок |
-| `permissions` | реестр прав + встроенные роли |
-| `authorization` | серверная проверка прав (только SQL-запросы) |
-| `modules` | `BaseModule`, `ModuleRegistry`, автообнаружение, состояние вкл/выкл |
-| `events` | `EventBus` + Transactional Outbox + дедупликация |
-| `notifications` | `NotificationService` + доставка с rate-limit и ретраями |
-| `audit` | журнал действий |
-| `bootstrap` | посев ролей/прав/модулей при старте |
-| `celery_app` / `tasks` | воркер и beat-задачи (outbox, доставка уведомлений) |
-| `container` | синглтоны общих сервисов |
-
-### Домены ядра
-
-- `app/users` — пользователи, роли, приглашения, CSV-импорт;
-- `app/groups` — учебные группы/подразделения и состав;
-- `app/admin` — админ-панель (модули, приглашения, группы, пользователи, импорт);
-- `app/bot` — диспетчер, middleware, динамическое главное меню.
-
-### Функциональные модули `app/modules`
-
-`duties`, `schedule`, `schedule_changes`, `canteen`, `lost_found`, `events`.
-Каждый модуль — пакет, который экспортирует объект `module` (экземпляр
-`BaseModule`). Модули **обнаруживаются автоматически** при старте; их включение
-управляется админом через Telegram и хранится в таблице `modules`.
-
-### Два ключевых принципа
-
-1. **Установка ≠ включение.** Код модуля всегда установлен (обнаружен при импорте),
-   а его *доступность* для пользователей хранится в БД. Отключение модуля не
-   удаляет его данные.
-2. **Модули не зависят друг от друга.** Всё взаимодействие — через `ModuleContext`
-   (event bus, уведомления, session factory), а не через импорт внутренностей
-   другого модуля.
-
-### Надёжная обработка событий
-
-Важные события пишутся в таблицу `outbox_events` **в той же транзакции**, что и
-изменение данных (Transactional Outbox), затем `EventBus.dispatch_pending`
-(периодическая Celery-задача) доставляет их подписчикам с ретраями и
-дедупликацией `(event_id, consumer)`.
-
-### Модуль нарядов `duties`
-
-Полноценный модуль (этап 2): `duties`, `duty_assignments`, `duty_acknowledgements`,
-`duty_reminders`, `duty_groups`. Админ создаёт наряд пошаговым FSM-интерфейсом
-(дата, время, место, группы, курсанты, ответственный, инструкции, сводка и
-подтверждение), редактирует и отменяет. Проверки на сервере: дубликаты назначений,
-принадлежность курсанта выбранной группе, конфликты по времени (с подтверждением).
-Пользователь видит свои наряды, ближайший наряд, историю и подтверждает
-ознакомление кнопкой «Ознакомлен» (факт и время сохраняются отдельно). Напоминания
-за 24 ч и 1 ч — материализованы в `duty_reminders`, пересчитываются при изменении
-наряда и не отправляются для отменённых.
-
-### Единая система уведомлений
-
-Все сообщения идут через `NotificationService`: личные, групповые, рассылки
-(`notification_batches`), срочные/отложенные/напоминания. Доставка — в фоновом
-воркере с rate-limit, управляемыми ретраями, обработкой `TelegramRetryAfter` и
-недоступных пользователей. Статусы: `created → queued → sending → sent/failed` +
-`acknowledged` + `cancelled`. Дедупликация по `dedup_key`, журнал доставки в
-`notification_deliveries`, повторная отправка неудачных через `requeue_failed`.
+| 📋 `duties` | наряды: FSM-создание, редактирование, отмена, назначение по группам, подтверждение ознакомления, напоминания 24ч/1ч |
+| 📚 `schedule` | расписание занятий, публикация, конфликт-проверка |
+| 🔔 `schedule_changes` | изменения расписания, срочные оповещения |
+| 🍽 `canteen` | меню на день (завтрак/обед/ужин), публикация на несколько дней, срочные объявления |
+| 🔎 `lost_found` | находки/потери, модерация, безопасный контакт, автоархивация |
+| 🎯 `events` | мероприятия, регистрация с лимитом и листом ожидания, напоминания |
+| 📚 `study_materials` | **демонстрационный** модуль — доказывает расширяемость |
 
 ---
 
-## Структура проекта
+## 2. Технологический стек
 
-```
-dutynotify/
-├── app/
-│   ├── main.py                 # точка входа бота
-│   ├── core/                   # ядро (config, db, events, modules, notifications…)
-│   ├── bot/                    # aiogram: dispatcher, middlewares, меню
-│   ├── users/                  # пользователи, роли, приглашения, импорт
-│   ├── groups/                 # группы и состав
-│   ├── admin/                  # админ-панель
-│   ├── modules/                # функциональные модули (заглушки)
-│   │   ├── duties/ schedule/ schedule_changes/ canteen/ lost_found/ events/
-│   ├── shared/                 # общие хелперы (клавиатуры, утилиты)
-│   └── db/                     # миксины, перечисления, агрегация моделей
-├── migrations/                 # Alembic (env.py + versions/)
-├── tests/                      # pytest
-├── docs/                       # документация (инструкция по модулям)
-├── docker/                     # entrypoint, backup
-├── docker-compose.yml
-├── Dockerfile
-├── alembic.ini
-├── pyproject.toml
-└── requirements.txt
-```
+Python 3.12+ · aiogram 3 · PostgreSQL 16 · SQLAlchemy 2 (async) · Alembic ·
+Redis 7 · Celery + Celery Beat · Pydantic v2 / pydantic-settings · Docker Compose ·
+pytest (+ pytest-asyncio, aiosqlite).
 
 ---
 
-## Запуск
+## 3. Требования к серверу
 
-### 1. Docker Compose (рекомендуется)
+- ОС: Linux (рекомендуется) или Windows для разработки.
+- Docker + Docker Compose v2.
+- 1 ГБ RAM (минимум), 2 ГБ рекомендовано (PostgreSQL + 3 процесса Celery/бот).
+- Диск: 5 ГБ (PostgreSQL данные + образы Docker). Файлы/фото хранятся как
+  Telegram `file_id` (не в БД), поэтому рост диска от загрузок минимален.
 
-```bash
-cp .env.example .env          # заполните BOT_TOKEN и SUPERADMIN_IDS
-docker compose up -d --build
-```
+---
 
-Поднимутся: `postgres`, `redis`, `bot`, `worker` (Celery), `beat` (Celery Beat).
-Контейнер бота сам применяет миграции Alembic перед стартом.
+## 4. Установка зависимостей
 
-### 2. Локально (без Docker)
-
-Нужен запущенный PostgreSQL и Redis (URL в `.env`).
+Локально (без Docker):
 
 ```bash
 python -m venv .venv
-.venv\Scripts\activate          # Windows (или source .venv/bin/activate)
+.venv\Scripts\activate        # Windows  (source .venv/bin/activate — Linux)
 pip install -r requirements.txt
-
-alembic upgrade head            # применить миграции
-python -m app.main              # запустить бота (создаст таблицы при необходимости)
-
-# в отдельных процессах:
-celery -A app.core.celery_app:celery_app worker --loglevel=INFO
-celery -A app.core.celery_app:celery_app beat --loglevel=INFO
 ```
 
-`python -m app.main` сам выполняет `discover()` модулей, `bootstrap()` (посев ролей
-и прав) и стартует long-polling. Для разработки `create_all()` создаёт схему, если
-миграции ещё не применялись; в проде схему создаёт только Alembic.
+---
 
-### 3. Первый вход
+## 5. Настройка Telegram Bot Token
 
-- Укажите свой Telegram ID в `SUPERADMIN_IDS` и нажмите `/start` — вы станете
-  супер-администратором.
-- Админ-панель: `/admin` (управление модулями, приглашения, группы, пользователи,
-  импорт CSV-файлом).
-- Пользователь **обязан** запустить бота `/start` — иначе Telegram не позволит боту
-  писать ему личные сообщения.
+1. Создайте бота через [@BotFather](https://t.me/BotFather) → `/newbot`.
+2. Скопируйте токен.
+3. Скопируйте `.env.example` в `.env` и заполните:
+
+```ini
+BOT_TOKEN=123456789:AA...          # токен бота
+SUPERADMIN_IDS=111222333           # ваш Telegram ID (станет супер-админом)
+APP_TIMEZONE=Europe/Moscow
+```
+
+Никогда не коммитьте `.env` — он в `.gitignore`.
+
+---
+
+## 6. Настройка PostgreSQL
+
+Переменные в `.env`:
+
+```ini
+POSTGRES_DB=dutynotify
+POSTGRES_USER=dutynotify
+POSTGRES_PASSWORD=<сильный пароль>
+POSTGRES_PORT=5432
+DATABASE_URL=postgresql+asyncpg://dutynotify:<пароль>@localhost:5432/dutynotify
+DATABASE_URL_SYNC=postgresql+psycopg://dutynotify:<пароль>@localhost:5432/dutynotify
+```
+
+`DATABASE_URL` (asyncpg) используется приложением, `DATABASE_URL_SYNC` (psycopg) —
+Alembic-миграциями. В Docker Compose эти URL подставляются автоматически.
+
+---
+
+## 7. Настройка Redis
+
+```ini
+REDIS_URL=redis://localhost:6379/0             # кэш
+CELERY_BROKER_URL=redis://localhost:6379/1     # очередь задач
+CELERY_RESULT_BACKEND=redis://localhost:6379/2 # результаты
+```
+
+Redis используется как брокер Celery и для дедупликации событий в многопроцессном
+режиме.
+
+---
+
+## 8. Запуск через Docker Compose
+
+```bash
+cp .env.example .env    # заполните токены/пароли
+docker compose up -d --build
+```
+
+Поднимаются сервисы:
+
+| Сервис | Назначение |
+|---|---|
+| `postgres` | база данных (volume + healthcheck) |
+| `redis` | брокер/кэш (AOF-персистентность) |
+| `bot` | Telegram-бот (применяет миграции перед стартом) |
+| `worker` | Celery-воркер (доставка уведомлений, outbox) |
+| `beat` | Celery Beat (напоминания, автоархивация) |
+| `migrate` | одноразовый запуск миграций (`docker compose run --rm migrate`) |
+
+Остановка: `docker compose down`. Перезапуск после сбоя — автоматический
+(`restart: unless-stopped` + healthcheck).
+
+---
+
+## 9. Выполнение миграций
+
+```bash
+# Автоматически при старте bot, либо вручную:
+docker compose run --rm migrate          # применить
+alembic upgrade head                     # локально
+alembic revision --autogenerate -m "..." # создать новую
+alembic downgrade -1                     # откат на одну
+```
+
+---
+
+## 10. Создание первого администратора
+
+1. Укажите свой Telegram ID в `SUPERADMIN_IDS`.
+2. Напишите боту `/start` — вы получите роль `SUPERADMIN`.
+3. Админ-панель: `/admin` (модули, приглашения, группы, пользователи, импорт).
+
+---
+
+## 11. Добавление пользователей и групп
+
+- **Приглашение**: `/invite [роль]` → выдаёт одноразовый код/ссылку. Пользователь
+  вводит `/start invite_<код>`.
+- **Группы**: `/addgroup <имя>`; `/addmember <group_id> <tg_id>`.
+- **CSV-импорт**: отправьте боту CSV-файл (колонки: `telegram_id`, `first_name`,
+  `last_name`, `username`, `group`, `role`).
+- Пользователь **обязан** запустить бота `/start` — иначе Telegram не даст писать
+  ему личные сообщения.
+
+---
+
+## 12. Управление модулями
+
+`/admin → 🧩 Модули` — включение/отключение модулей. Отключённый модуль исчезает
+из меню и прав, но его данные сохраняются.
+
+---
+
+## 13. Резервное копирование
+
+PostgreSQL (внутри контейнера):
+
+```bash
+docker compose exec postgres sh /backup.sh
+```
+
+Скрипт создаёт `pg_dump` в `/backups` и хранит 14 последних копий. Для хранения
+вне контейнера смонтируйте том на `/backups` и настройте cron на хосте:
+
+```cron
+0 3 * * * docker compose exec -T postgres sh /backup.sh
+```
+
+Восстановление:
+
+```bash
+docker compose exec -T postgres pg_restore -U dutynotify -d dutynotify --clean /backups/<файл>.dump
+```
+
+---
+
+## 14. Обновление проекта
+
+```bash
+git pull
+docker compose build
+docker compose run --rm migrate     # применить новые миграции
+docker compose up -d                # перезапустить
+```
+
+---
+
+## 15. Решение типовых проблем
+
+- **Бот не отвечает**: проверьте `docker compose logs bot`; убедитесь, что
+  `BOT_TOKEN` корректен и не используется другим процессом (long polling).
+- **Ошибка подключения к БД**: дождитесь healthcheck `postgres`; проверьте
+  `POSTGRES_PASSWORD` и `DATABASE_URL`.
+- **Уведомления не уходят**: проверьте `docker compose logs worker`; Redis должен
+  быть доступен (`docker compose logs redis`).
+- **`TelegramRetryAfter`/429**: воркер сам соблюдает rate-limit и делает ретраи;
+  при устойчивых 429 уменьшите `TELEGRAM_RATE_LIMIT` в `.env`.
+- **Тесты**: `pytest -q` (работают на in-memory SQLite, без внешних сервисов).
 
 ---
 
@@ -191,29 +251,11 @@ celery -A app.core.celery_app:celery_app beat --loglevel=INFO
 .venv\Scripts\python -m pytest -q
 ```
 
-Результат на момент этапа 3: **82 passed**. Тесты работают на in-memory SQLite
-(`aiosqlite`), без внешних сервисов, и покрывают: конфигурацию, модели, права и
-авторизацию, систему модулей, event bus с outbox и дедупликацией, уведомления
-(личные/групповые/рассылки, ретраи, `TelegramRetryAfter`, повторная отправка),
-наряды (создание, назначение нескольких курсантов, редактирование, отмена,
-конфликты, принадлежность группе, подтверждение ознакомления, напоминания),
-пользователей, приглашения, CSV-импорт, группы, расписание (создание,
-публикация, batch-создание, копирование, свободные слоты, права доступа),
-изменения расписания (создание, публикация, отмена, история, права доступа,
-уведомления) и меню.
+Покрывают: конфигурацию, модели, права/авторизацию, `ModuleRegistry`,
+`EventBus`+Outbox, `NotificationService` (личные/групповые/ретраи/дедуп), все
+модули (наряды, расписание, изменения, столовая, бюро находок, мероприятия),
+подключение демо-модуля `study_materials`, безопасность и меню.
 
----
+## Как добавить новый модуль
 
-## Как добавить новый функциональный модуль
-
-См. [docs/MODULE_GUIDE.md](docs/MODULE_GUIDE.md) — пошаговая инструкция с примером.
-
-## Следующие этапы
-
-1. Реализация оставшихся модулей `canteen`, `lost_found`, `events` (у каждого:
-   модели, репозитории, сервисы, обработчики, клавиатуры, права, тесты).
-2. Редактор ролей/прав в админке и редактор настроек модулей (интервалы
-   напоминаний уже задаются через `module_settings`).
-3. Рассылка уведомлений по группам и кастомные настройки уведомлений пользователя.
-4. Импорт расписания из Excel/CSV (использует существующий интерфейс
-   публикации расписания без переписывания модуля `schedule`).
+См. [ADDING_MODULES.md](ADDING_MODULES.md).

@@ -85,6 +85,19 @@ services:
       redis:
         condition: service_healthy
 
+  # One-shot migration service: `docker compose run --rm migrate`.
+  migrate:
+    build: .
+    profiles: ["tools"]
+    env_file: .env
+    environment:
+      PROCESS: migrate
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-dutynotify}:${POSTGRES_PASSWORD:-dutynotify}@postgres:5432/${POSTGRES_DB:-dutynotify}
+      DATABASE_URL_SYNC: postgresql+psycopg://${POSTGRES_USER:-dutynotify}:${POSTGRES_PASSWORD:-dutynotify}@postgres:5432/${POSTGRES_DB:-dutynotify}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   postgres_data:
   redis_data:
