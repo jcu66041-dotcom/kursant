@@ -1,0 +1,9 @@
+Alembic migrations for DutyNotify.
+
+Generate a new revision:
+    alembic revision --autogenerate -m "description"
+
+Apply pending migrations:
+    alembic upgrade head
+
+The URL comes from DATABASE_URL_SYNC (see migrations/env.py).

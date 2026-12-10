@@ -1,0 +1,90 @@
+# ---------------------------------------------------------------------------
+# DutyNotify local/production deployment (single VPS friendly).
+#   docker compose up -d
+# The bot container runs Alembic migrations before starting.
+# ---------------------------------------------------------------------------
+name: dutynotify
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dutynotify}
+      POSTGRES_USER: ${POSTGRES_USER:-dutynotify}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dutynotify}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/backup.sh:/backup.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dutynotify}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  bot:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PROCESS: bot
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-dutynotify}:${POSTGRES_PASSWORD:-dutynotify}@postgres:5432/${POSTGRES_DB:-dutynotify}
+      DATABASE_URL_SYNC: postgresql+psycopg://${POSTGRES_USER:-dutynotify}:${POSTGRES_PASSWORD:-dutynotify}@postgres:5432/${POSTGRES_DB:-dutynotify}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PROCESS: worker
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-dutynotify}:${POSTGRES_PASSWORD:-dutynotify}@postgres:5432/${POSTGRES_DB:-dutynotify}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  beat:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PROCESS: beat
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-dutynotify}:${POSTGRES_PASSWORD:-dutynotify}@postgres:5432/${POSTGRES_DB:-dutynotify}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
